@@ -120,6 +120,8 @@ share/cypkg/      the documents:
                     builders.ari the fleet, a card each; builder.ari one builder
                     builds.ari, activity.ari, account.ari  the other windows' modules
                     lib.ari      the logic, as functions the modules import
+                                 (and the tables' sorting, paging, page cache and
+                                 pagers come from libcvc's paged_table component)
                     net.ari      requests and the live feed, which the modules import
                     views.ari    the views, as units the modules include
                     mainx.ari    main.ari for a scripting host: the same app plus prefixes.ari

@@ -8,7 +8,7 @@ meta:
   name: unit-package_failed
   min_libcvc: 4.0.11
 
-import: ../../share/cypkg/views.ari
+import: [../../share/cypkg/views.ari, ../../share/cypkg/lib.ari]
 
 args:
   page: {type: int, default: 10}
@@ -19,6 +19,7 @@ init: |
     (state-set "pkg.name" "zlib")
     (state-set "pkg.count" 0)
     (state-set "pkg.offset" 0)
+    (state-set "pkg.page_size" 10)
     (state-set "pkg.total" 0)
     (state-set "pkg.status" "failed: HTTP 500"))
 

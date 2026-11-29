@@ -42,7 +42,8 @@ work on cvcpkg is tracked as C-items in
 | L17 | `(sha256-hex x)` and `(random-token n)` (OS CSPRNG) builtins, for device pairing's verifier | transfix/libcvc#911 open; cypkg pairs with it | M2 (pairing) |
 | L18 | `has?` inside a `load:`ed module (today a NameError), so a module can guard an optional host function itself. cypkg asks in `main.ari` and passes the answers through an `auth` hole | transfix/libcvc#912 open | none (worked around) |
 | L19 | Requests in the single-threaded browser `ari` that never resume (about 1 run in 3, before and after #914) | reported to the L4 session | M0 (browser) |
-| L20 | A table: a header row over rows of cells in one grid (`type: table`), where a click on a header sorts by its column (ascending, then descending) and the columns' seams drag in every row, with the widths kept; and `collections.sort-by`, a stable, natural sort of rows by a field. Part of L5: it neither scrolls nor virtualizes its rows | transfix/libcvc#1614 open, for 4.0.11; cypkg's four tables use it | M0 |
+| L20 | A table: a header row over rows of cells in one grid (`type: table`), where a click on a header sorts by its column (ascending, then descending) and the columns' seams drag in every row, with the widths kept; and `collections.sort-by`, a stable, natural sort of rows by a field. Part of L5: it neither scrolls nor virtualizes its rows | transfix/libcvc#1614, merged, in 4.0.11; cypkg's four tables use it | none (done) |
+| L21 | `cvc://components/paged_table.ari`, a shipped component any document can import: its functions sort and page rows a document holds into a `type: table` (`table-set-rows`, `table-resort`, `table-turn`) and keep a server's pages in an LRU page cache with a time to live (`table-cache-*`), and its `paged_table` unit is the document's table over a Prev / Next pager. cypkg's search and package builds, and the Builds and Activity pagers, moved their own copy of this onto it | transfix/libcvc#1631 open | M0 |
 
 `ari` itself is already packaged. The xterm.js page has been live since
 transfix/libcvc#710.
@@ -56,7 +57,7 @@ transfix/libcvc#710.
 | C2 | Check that every action the web pages do through cookie forms also has a Bearer JSON endpoint. Tokens, org members and admin stats do (`/v1/tokens`, `/v1/orgs/{slug}/members`, `/v1/admin/*`). Add the ones that don't | M3 |
 | C3 | The `cypkg` recipe. It lives in this repo (`recipes/cypkg/`), as libcvc's do, and builds; `.github/workflows/publish.yml` publishes it under cy-pca (`ari >=4.0.11`) | M5 |
 | C4 | One package's dependencies and dependents. `/v1/deps` returns the whole catalog's graph (1.75 MB on cvcpkg.org), which is too much to fetch for one package page. For now the package page shows nothing for dependencies | M1 |
-| C6 | `/v1/search?sort=<key>` (or `-<key>`): every match ordered by one key before it is paged, versions in version order, the sort echoed in the reply, a 422 for a key it lacks. The search table's headers send it | cy-pca/cvcpkg#652 open; M0 |
+| C6 | `/v1/search?sort=<key>` (or `-<key>`): every match ordered by one key before it is paged, versions in version order, the sort echoed in the reply, a 422 for a key it lacks. The search table's headers send it | cy-pca/cvcpkg#652, merged; live on cvcpkg.org since 2026-11-28 | none (done) |
 | C7 | A sort on `/v1/builds` and `/v1/activity`. They page newest first with no sort parameter, so the Builds and Activity windows' headers don't sort (a header could only sort the page on screen) | later |
 
 ## Milestones

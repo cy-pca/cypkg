@@ -21,6 +21,7 @@ init: |
     (state-set "search.arch" "all")
     (state-set "search.link" "all")
     (state-set "search.offset" 0)
+    (state-set "search.page_size" 10)
     (state-set "search.total" 1)
     (state-set "search.status" "builds 1-1 of 1, 1 package")
     (state-set-tree "search.res" (dict "packages" (list

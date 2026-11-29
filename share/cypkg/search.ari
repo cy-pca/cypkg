@@ -16,11 +16,9 @@
 # sort is the same search: only the query and the filters make a new one, which asks for facets.
 #
 # The page cache. A search on cvcpkg.org takes seconds, so each page fetched (and the next one,
-# prefetched) is kept under its search, sort and offset (lib.ari's cache-key) in one of
-# (cache-size) slots: search.cache.<n>.key, .body (the reply's text), .pc (that search's package
-# count), .at (when it was fetched) and .use (when it was last shown). A page older than
-# (cache-ttl) seconds is fetched again. A new page takes its own key's slot, else an empty or
-# expired one, else the least recently shown. So paging back, or a sort seen before, shows at once.
+# prefetched) is kept under its search, sort and offset (page-key) in paged_table's page cache
+# (cvc://components/paged_table.ari): 16 pages under search.cache, an LRU, each page good for 300
+# seconds. So paging back, or a sort seen before, shows at once.
 
 meta:
   name: cypkg-search
@@ -28,53 +26,17 @@ meta:
 
 needs: [args, view, nav, auth]
 
-import: [views.ari, lib.ari, net.ari]
+import: [views.ari, lib.ari, net.ari, cvc://components/paged_table.ari]
 
 functions: |
-  ;; The cache: 16 pages, each for 5 minutes.
-  (defun cache-size () 16)
-  (defun cache-ttl () 300)
-  (defun slot-key (n f) (str-concat "search.cache." n "." f))
-
-  ;; The slots, as lib.ari's cache functions take them.
-  (defun cache-slots ()
-    (set out (list))
-    (set n 0)
-    (while (< n (cache-size))
-      (set out (append out (dict "key" (text (state-get (slot-key n "key")))
-                                 "at" (float (text-or-0 (state-get (slot-key n "at"))))
-                                 "use" (int-or (state-get (slot-key n "use")) 0))))
-      (set n (+ n 1)))
-    out)
-
-  ;; Whether page k is cached, and not too old.
-  (defun cached? (k) (!= (cache-find (cache-slots) k (time-now) (cache-ttl)) -1))
-
-  ;; Page k from the cache, as (dict "body" text "pc" text), or nil. It counts as shown.
-  (defun cache-get (k)
-    (let ((n (cache-find (cache-slots) k (time-now) (cache-ttl))))
-      (if (= n -1) nil
-          (begin
-            (cache-touch n)
-            (dict "body" (state-get (slot-key n "body")) "pc" (text (state-get (slot-key n "pc"))))))))
-
-  ;; Keep page k: body, its reply's text, and pc, its search's package count ("" when unknown).
-  (defun cache-put (k body pc)
-    (let ((n (cache-slot (cache-slots) k (time-now) (cache-ttl))))
-      (begin
-        (state-set (slot-key n "key") k)
-        (state-set (slot-key n "body") body)
-        (state-set (slot-key n "pc") pc)
-        (state-set (slot-key n "at") (time-now))
-        (cache-touch n))))
-
-  (defun cache-touch (n)
-    (state-set "search.cache_use" (+ (int (state-get "search.cache_use")) 1))
-    (state-set (slot-key n "use") (int (state-get "search.cache_use"))))
+  ;; The page cache (paged_table's table-cache-*, cvc://components/paged_table.ari): 16 pages
+  ;; under search.cache, each good for 5 minutes. A page is (dict "body" text "pc" text): its
+  ;; reply's text, and its search's package count ("" when unknown).
+  (defun page-key (key sort off) (table-cache-key (list key sort off)))
 
   ;; The page the view asks for now (its query, filters, sort and offset), as a cache key.
   (defun asked-page ()
-    (cache-key (search-key (state-get "search.q") (state-get "search.platform")
+    (page-key (search-key (state-get "search.q") (state-get "search.platform")
                            (state-get "search.arch") (state-get "search.link"))
                (text (state-get "search.sort")) (int (state-get "search.offset"))))
 
@@ -117,8 +79,8 @@ init: |
     (state-set "search.pc" "")
     (state-set "search.busy" 0)
     (state-set "search.bar" "")
-    (state-set "search.cache_use" 0)
-    (for n (collections.range 0 (cache-size)) (state-set (slot-key n "key") ""))
+    (state-set "search.page_size" (int-or (state-get "args.page") 10))
+    (table-cache-init "search.cache" 16 300)
     (state-set "req.search" "1"))
 
 # search.seq counts the searches that have finished, so a test can wait for one.
@@ -143,9 +105,9 @@ on_tick: |
           (set sort (text (state-get "search.sort")))
           (set key (search-key q pf ar ln))
           (set off (int (state-get "search.offset")))
-          (set ck (cache-key key sort off))
+          (set ck (page-key key sort off))
           (set fresh (!= key (state-get "search.key")))
-          (set hit (cache-get ck))
+          (set hit (table-cache-get "search.cache" ck))
           (set r (if (= hit nil)
                      (begin
                        (state-set "search.status" "searching...")
@@ -163,7 +125,7 @@ on_tick: |
                 ;; this search already has (the same under any sort or page).
                 (set pc (if (!= hit nil) (field hit "pc")
                             (if fresh (text (field d "package_count")) (text (state-get "search.pc")))))
-                (if (= hit nil) (cache-put ck (body-text r) pc))
+                (if (= hit nil) (table-cache-put "search.cache" ck (dict "body" (body-text r) "pc" pc)))
                 (state-set-tree "search.res" d)
                 (state-set "search.key" key)
                 (state-set "search.pc" pc)
@@ -191,17 +153,18 @@ on_tick: |
           ;; Prefetch the next page into the cache in the background, so Next is instant. A
           ;; failure is left for the click to find.
           ;; Not with --progress off (the browser build), where an async request can hang.
-          (set nk (cache-key key next-sort (+ off page)))
+          (set nk (page-key key next-sort (+ off page)))
           (if (if (is-list rows)
                   (if (< (+ off page) (int (state-get "search.total")))
-                      (if (!= (text (state-get "args.progress")) "off") (not (cached? nk)) #f) #f) #f)
+                      (if (!= (text (state-get "args.progress")) "off") (not (table-cache-has "search.cache" nk)) #f) #f) #f)
               (begin
                 (set nr (prefetch-wait
                           (http-get-async url (with-auth (dict "query"
                             (search-query q pf ar ln next-sort page (+ off page) #f))))
                           nk))
                 (if (if (!= nr nil) (is-list (reply-rows (reply-object nr))) #f)
-                    (cache-put nk (body-text nr) (text (state-get "search.pc")))))))))
+                    (table-cache-put "search.cache" nk
+                                     (dict "body" (body-text nr) "pc" (text (state-get "search.pc"))))))))))
 
 root:
   - include: search_view

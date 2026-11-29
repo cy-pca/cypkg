@@ -17,8 +17,9 @@ meta:
 
 requires: [net]
 
-# lib.ari's functions (text and the like) for the tests' own programs.
-import: ../../share/cypkg/lib.ari
+# lib.ari's functions (text and the like) for the tests' own programs, and paged_table's, to look
+# in the search's page cache (includes.s.search.cache).
+import: [../../share/cypkg/lib.ari, cvc://components/paged_table.ari]
 
 functions: |
   ;; Ask for the search the view would (req.search "1"), and wait (up to 10 s) for it to finish.
@@ -60,13 +61,8 @@ functions: |
 
   ;; The cache slot holding the page of q (no filters), sort srt, offset off, or -1.
   (defun slot-of (q srt off)
-    (set k (cache-key (search-key q "all" "all" "all") srt off))
-    (set at -1)
-    (set n 0)
-    (while (< n 16)
-      (if (= (text (state-get (str-concat "includes.s.search.cache." n ".key"))) k) (set at n))
-      (set n (+ n 1)))
-    at)
+    (table-cache-holder (table-cache-meta "includes.s.search.cache")
+                        (table-cache-key (list (search-key q "all" "all" "all") srt off))))
 
   ;; Whether row i's size is at least (desc #t) or at most (#f) row i+1's, for every row shown.
   (defun sizes-in-order (desc)
@@ -314,10 +310,9 @@ tests:
 
   the cache keeps the 16 pages shown last: |
     (begin
-      (assert (not (state-exists "includes.s.search.cache.16.key")) "16 slots, no more")
-      (set full 0)
-      (for n (collections.range 0 16)
-        (if (!= (text (state-get (str-concat "includes.s.search.cache." n ".key"))) "") (set full (+ full 1))))
+      (set slots (table-cache-slots "includes.s.search.cache"))
+      (assert (= (length slots) 16) "16 slots, no more")
+      (set full (length (collections.filter slots (lambda (s) (!= (get-attr s "key") "")))))
       (assert (= full 16) (str full))
       (assert (= (slot-of "" "name" 0) -1) "the least recently shown page went")
       (assert (!= (slot-of "" "name" 170) -1) "the last one shown stays")
@@ -329,7 +324,9 @@ tests:
     (begin
       (set at (slot-of "" "name" 0))
       (assert (!= at -1))
-      (state-set (str-concat "includes.s.search.cache." at ".at") (- (time-now) 301))
+      (set m (table-cache-meta "includes.s.search.cache"))
+      (set-attr (get-attr (get-attr m "slots") (str at)) "at" (- (time-now) 301))
+      (table-cache-store "includes.s.search.cache" m)
       (reset-asked)
       (search-now)
       (assert (= (asked "" 0 "name") 1) "expired: asked again")

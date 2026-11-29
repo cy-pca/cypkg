@@ -14,7 +14,7 @@ meta:
 
 needs: [args, shown, auth]
 
-import: [views.ari, lib.ari, net.ari]
+import: [views.ari, lib.ari, net.ari, cvc://components/paged_table.ari]
 
 functions: |
   ;; Apply a builds message's jobs to the page: a job shown here changes in place while it still
@@ -43,6 +43,7 @@ init: |
     (state-set "builds.offset" 0)
     (state-set "builds.count" 0)
     (state-set "builds.total" 0)
+    (state-set "builds.page_size" (int-or (state-get "args.page") 10))
     (state-set "builds.status" "")
     (state-set "builds.busy" 0)
     (state-set "builds.bar" "")

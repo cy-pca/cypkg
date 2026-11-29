@@ -7,17 +7,18 @@
 #
 # The contract. The views read:
 #   view                      "search" or "package"; each unit shows only for its own
-#   args.page                 rows per page
+#   search.page_size, pkg.page_size   rows per page, for the pagers (the modules set them from
+#                             args.page)
 #   search.q .platform .arch .link .sort .offset .count .total .status
 #   search.res.packages.{i}.name .version .platform .arch .link .size_bytes
 #   pkg.name .desc .version .license .homepage .tags .install .status .sort .offset .count .total
-#   pkg.page.{i}.version .platform .build .size_text .date
+#   pkg.rows.{i}.version .platform .build .size_text .date (paged_table's page of pkg's rows)
 #   search.bar, pkg.bar       a progress bar while a request is in flight ("" otherwise)
 # The views write:
 #   search.q .platform .arch .link .offset, and req.search "1" to ask for a search
 #   search.sort               the results table's sort ("", "size", "-size"), from a header click
 #   nav.open, and view "package", to open a package (the package module reads nav.open)
-#   pkg.offset, and req.pkgpage "1" to ask for another page of builds
+#   pkg.offset, pkg.rows      another page of builds (paged_table's table-resort, table-turn)
 #   pkg.sort                  the builds table's sort, from a header click
 #   view                      "search", from Back
 #
@@ -30,6 +31,10 @@
 meta:
   name: cypkg-views
   min_libcvc: 4.0.11
+
+# The search's and the package's tables sit in paged_table, the shipped table component (its
+# pager, and the functions that sort, page and cache the rows).
+import: cvc://components/paged_table.ari
 
 units:
   search_view:
@@ -61,58 +66,44 @@ units:
       - text: ""
         bind: search.status
       - separator
-      # The results. A header sorts every match, on the server (cvcpkg's sort=): its on: goes back
-      # to the first page and asks for the search, which a cached page answers at once. The
-      # platform column sorts by the platform (then the server's own order), not the arch.
-      - type: table
-        id: results
-        bind: search.sort
-        on: (begin (state-set "search.offset" 0) (state-set "req.search" "1"))
-        rows: (state-get "search.count")
-        visible_when: (> (int (state-get "search.count")) 0)
-        columns:
-          - { label: "", width: 64 }
-          - { label: name, width: 232, sort: name }
-          - { label: version, width: 144, sort: version }
-          - { label: platform, width: 144, sort: platform }
-          - { label: link, width: 64, sort: link }
-          - { label: size, width: 80, sort: size }
-        cells:
-          - type: button
-            label: "Open"
-            on: (begin (state-set "nav.open" (state-get "search.res.packages.{i}.name"))
-                       (state-set "view" "package"))
-          - text: ""
-            bind: search.res.packages.{i}.name
-          - text: ""
-            bind: search.res.packages.{i}.version
-          - text: ""
-            bind: '(string.join (list (state-get "search.res.packages.{i}.platform") (state-get "search.res.packages.{i}.arch")) "/")'
-          - text: ""
-            bind: search.res.packages.{i}.link
-          - text: ""
-            bind: '(let ((b (state-get "search.res.packages.{i}.size_bytes"))) (if (= b "") "" (if (< (int b) 1024) (string.join (list b "B") " ") (string.join (list (str (int (/ (int b) 1024))) "KB") " "))))'
-      - separator
-      - type: group
-        layout: { kind: horizontal }
-        visible_when: (> (int (state-get "search.total")) (int (state-get "args.page")))
-        children:
-          - type: button
-            label: "< Prev"
-            enabled_when: (> (int (state-get "search.offset")) 0)
-            on: |
-              (begin
-                (state-set "search.offset"
-                  (let ((o (- (int (state-get "search.offset")) (int (state-get "args.page"))))) (if (< o 0) 0 o)))
-                (state-set "req.search" "1"))
-          - type: button
-            label: "Next >"
-            enabled_when: (< (+ (int (state-get "search.offset")) (int (state-get "search.count"))) (int (state-get "search.total")))
-            on: |
-              (begin
-                (state-set "search.offset"
-                  (+ (int (state-get "search.offset")) (int (state-get "args.page"))))
-                (state-set "req.search" "1"))
+      # The results, with the pager under them (paged_table, cvc://components/paged_table.ari). A
+      # header sorts every match, on the server (cvcpkg's sort=): its on: goes back to the first
+      # page and asks for the search, which a cached page answers at once. Prev and Next ask for
+      # their page the same way. The platform column sorts by the platform (then the server's own
+      # order), not the arch.
+      - include: paged_table
+        args: { table: search, on: '(state-set "req.search" "1")' }
+        slots:
+          table:
+            - type: table
+              id: results
+              bind: search.sort
+              on: (begin (table-resort "search") (state-set "req.search" "1"))
+              rows: (state-get "search.count")
+              visible_when: (> (int (state-get "search.count")) 0)
+              columns:
+                - { label: "", width: 64 }
+                - { label: name, width: 232, sort: name }
+                - { label: version, width: 144, sort: version }
+                - { label: platform, width: 144, sort: platform }
+                - { label: link, width: 64, sort: link }
+                - { label: size, width: 80, sort: size }
+              cells:
+                - type: button
+                  label: "Open"
+                  on: (begin (state-set "nav.open" (state-get "search.res.packages.{i}.name"))
+                             (state-set "view" "package"))
+                - text: ""
+                  bind: search.res.packages.{i}.name
+                - text: ""
+                  bind: search.res.packages.{i}.version
+                - text: ""
+                  bind: '(string.join (list (state-get "search.res.packages.{i}.platform") (state-get "search.res.packages.{i}.arch")) "/")'
+                - text: ""
+                  bind: search.res.packages.{i}.link
+                - text: ""
+                  bind: '(let ((b (state-get "search.res.packages.{i}.size_bytes"))) (if (= b "") "" (if (< (int b) 1024) (string.join (list b "B") " ") (string.join (list (str (int (/ (int b) 1024))) "KB") " "))))'
+            - separator
       # The progress bar: the search module draws search.bar while a request is in flight.
       - text: ""
         bind: search.bar
@@ -145,52 +136,38 @@ units:
       - separator
       - text: ""
         bind: pkg.status
-      # The package's builds. The module holds them all, so a header sorts them here
-      # (collections.sort-by: 1.9 before 1.10, sizes by their bytes), then pages them.
-      - type: table
-        id: package_builds
-        bind: pkg.sort
-        on: (begin (state-set "pkg.offset" 0) (state-set "req.pkgpage" "1"))
-        rows: (state-get "pkg.count")
-        visible_when: (> (int (state-get "pkg.count")) 0)
-        columns:
-          - { label: version, width: 144, sort: version }
-          - { label: platform, width: 176, sort: platform }
-          - { label: build, width: 128, sort: build }
-          - { label: size, width: 104, sort: size }
-          - { label: published, width: 104, sort: published }
-        cells:
-          - text: ""
-            bind: pkg.page.{i}.version
-          - text: ""
-            bind: pkg.page.{i}.platform
-          - text: ""
-            bind: pkg.page.{i}.build
-          - text: ""
-            bind: pkg.page.{i}.size_text
-          - text: ""
-            bind: pkg.page.{i}.date
-      - separator
-      - type: group
-        layout: { kind: horizontal }
-        visible_when: (> (int (state-get "pkg.total")) (int (state-get "args.page")))
-        children:
-          - type: button
-            label: "< Prev"
-            enabled_when: (> (int (state-get "pkg.offset")) 0)
-            on: |
-              (begin
-                (state-set "pkg.offset"
-                  (let ((o (- (int (state-get "pkg.offset")) (int (state-get "args.page"))))) (if (< o 0) 0 o)))
-                (state-set "req.pkgpage" "1"))
-          - type: button
-            label: "Next >"
-            enabled_when: (< (+ (int (state-get "pkg.offset")) (int (state-get "pkg.count"))) (int (state-get "pkg.total")))
-            on: |
-              (begin
-                (state-set "pkg.offset"
-                  (+ (int (state-get "pkg.offset")) (int (state-get "args.page"))))
-                (state-set "req.pkgpage" "1"))
+      # The package's builds, with the pager under them (paged_table,
+      # cvc://components/paged_table.ari). The module gave the table every build, so a header
+      # sorts them all here (collections.sort-by: 1.9 before 1.10, sizes by their bytes) and shows
+      # the first page, and Prev and Next show theirs; package-paged writes the status line.
+      - include: paged_table
+        args: { table: pkg, on: (package-paged) }
+        slots:
+          table:
+            - type: table
+              id: package_builds
+              bind: pkg.sort
+              on: (begin (table-resort "pkg") (package-paged))
+              rows: (state-get "pkg.count")
+              visible_when: (> (int (state-get "pkg.count")) 0)
+              columns:
+                - { label: version, width: 144, sort: version }
+                - { label: platform, width: 176, sort: platform }
+                - { label: build, width: 128, sort: build }
+                - { label: size, width: 104, sort: size }
+                - { label: published, width: 104, sort: published }
+              cells:
+                - text: ""
+                  bind: pkg.rows.{i}.version
+                - text: ""
+                  bind: pkg.rows.{i}.platform
+                - text: ""
+                  bind: pkg.rows.{i}.build
+                - text: ""
+                  bind: pkg.rows.{i}.size_text
+                - text: ""
+                  bind: pkg.rows.{i}.date
+            - separator
       # The progress bar: the package module draws pkg.bar while a request is in flight.
       - text: ""
         bind: pkg.bar
@@ -268,51 +245,37 @@ units:
             bind: builds.status
       - separator
       # The jobs: resizable columns, but no sort. /v1/builds pages them newest first and has no
-      # sort= (cvcpkg's app.py), so a header could only sort the page on screen.
-      - type: table
-        id: jobs
-        rows: (state-get "builds.count")
-        visible_when: (> (int (state-get "builds.count")) 0)
-        columns:
-          - { label: job, width: 56 }
-          - { label: recipe, width: 176 }
-          - { label: platform, width: 136 }
-          - { label: status, width: 80 }
-          - { label: "on", width: 48 }
-          - { label: submitted, width: 128 }
-        cells:
-          - text: ""
-            bind: builds.res.jobs.{i}.id
-          - text: ""
-            bind: builds.res.jobs.{i}.recipe_name
-          - text: ""
-            bind: '(string.join (list (state-get "builds.res.jobs.{i}.platform") (state-get "builds.res.jobs.{i}.arch")) "/")'
-          - text: ""
-            bind: builds.res.jobs.{i}.status
-          - text: ""
-            bind: builds.res.jobs.{i}.builder_id
-          - text: ""
-            bind: '(string.replace (string.substring (state-get "builds.res.jobs.{i}.submitted_at") 0 16) "T" " ")'
-      - separator
-      - type: group
-        layout: { kind: horizontal }
-        visible_when: (> (int (state-get "builds.total")) (int (state-get "args.page")))
-        children:
-          - type: button
-            label: "< Newer"
-            enabled_when: (> (int (state-get "builds.offset")) 0)
-            on: |
-              (begin
-                (state-set "builds.offset"
-                  (let ((o (- (int (state-get "builds.offset")) (int (state-get "args.page"))))) (if (< o 0) 0 o)))
-                (state-set "req.refresh" "1"))
-          - type: button
-            label: "Older >"
-            enabled_when: (< (+ (int (state-get "builds.offset")) (int (state-get "builds.count"))) (int (state-get "builds.total")))
-            on: |
-              (begin
-                (state-set "builds.offset" (+ (int (state-get "builds.offset")) (int (state-get "args.page"))))
-                (state-set "req.refresh" "1"))
+      # sort= (cvcpkg's app.py), so a header could only sort the page on screen. The pager is
+      # paged_table's (cvc://components/paged_table.ari): Newer and Older ask for their page.
+      - include: paged_table
+        args: { table: builds, on: '(state-set "req.refresh" "1")', prev: "< Newer", next: "Older >" }
+        slots:
+          table:
+            - type: table
+              id: jobs
+              rows: (state-get "builds.count")
+              visible_when: (> (int (state-get "builds.count")) 0)
+              columns:
+                - { label: job, width: 56 }
+                - { label: recipe, width: 176 }
+                - { label: platform, width: 136 }
+                - { label: status, width: 80 }
+                - { label: "on", width: 48 }
+                - { label: submitted, width: 128 }
+              cells:
+                - text: ""
+                  bind: builds.res.jobs.{i}.id
+                - text: ""
+                  bind: builds.res.jobs.{i}.recipe_name
+                - text: ""
+                  bind: '(string.join (list (state-get "builds.res.jobs.{i}.platform") (state-get "builds.res.jobs.{i}.arch")) "/")'
+                - text: ""
+                  bind: builds.res.jobs.{i}.status
+                - text: ""
+                  bind: builds.res.jobs.{i}.builder_id
+                - text: ""
+                  bind: '(string.replace (string.substring (state-get "builds.res.jobs.{i}.submitted_at") 0 16) "T" " ")'
+            - separator
       - text: ""
         bind: builds.bar
 
@@ -361,54 +324,40 @@ units:
                 (state-set "req.refresh" "1"))
       - separator
       # The events: resizable columns, but no sort. /v1/activity pages them newest first and has
-      # no sort= (cvcpkg's app.py), and new ones go in at the top as they come.
-      - type: table
-        id: events
-        rows: (state-get "activity.count")
-        visible_when: (> (int (state-get "activity.count")) 0)
-        columns:
-          - { label: when, width: 80 }
-          - { label: event, width: 64 }
-          - { label: package, width: 208 }
-          - { label: platform, width: 176 }
-          - { label: org, width: 48 }
-          - { label: by, width: 104 }
-          - { label: size, width: 56 }
-        cells:
-          - text: ""
-            bind: activity.rows.{i}.when
-          - text: ""
-            bind: activity.rows.{i}.kind
-          - text: ""
-            bind: activity.rows.{i}.what
-          - text: ""
-            bind: activity.rows.{i}.where
-          - text: ""
-            bind: activity.rows.{i}.org
-          - text: ""
-            bind: activity.rows.{i}.who
-          - text: ""
-            bind: activity.rows.{i}.size
-      - separator
-      - type: group
-        layout: { kind: horizontal }
-        visible_when: (> (int (state-get "activity.total")) (int (state-get "args.page")))
-        children:
-          - type: button
-            label: "< Newer"
-            enabled_when: (> (int (state-get "activity.offset")) 0)
-            on: |
-              (begin
-                (state-set "activity.offset"
-                  (let ((o (- (int (state-get "activity.offset")) (int (state-get "args.page"))))) (if (< o 0) 0 o)))
-                (state-set "req.refresh" "1"))
-          - type: button
-            label: "Older >"
-            enabled_when: (< (+ (int (state-get "activity.offset")) (int (state-get "activity.count"))) (int (state-get "activity.total")))
-            on: |
-              (begin
-                (state-set "activity.offset" (+ (int (state-get "activity.offset")) (int (state-get "args.page"))))
-                (state-set "req.refresh" "1"))
+      # no sort= (cvcpkg's app.py), and new ones go in at the top as they come. The pager is
+      # paged_table's (cvc://components/paged_table.ari): Newer and Older ask for their page.
+      - include: paged_table
+        args: { table: activity, on: '(state-set "req.refresh" "1")', prev: "< Newer", next: "Older >" }
+        slots:
+          table:
+            - type: table
+              id: events
+              rows: (state-get "activity.count")
+              visible_when: (> (int (state-get "activity.count")) 0)
+              columns:
+                - { label: when, width: 80 }
+                - { label: event, width: 64 }
+                - { label: package, width: 208 }
+                - { label: platform, width: 176 }
+                - { label: org, width: 48 }
+                - { label: by, width: 104 }
+                - { label: size, width: 56 }
+              cells:
+                - text: ""
+                  bind: activity.rows.{i}.when
+                - text: ""
+                  bind: activity.rows.{i}.kind
+                - text: ""
+                  bind: activity.rows.{i}.what
+                - text: ""
+                  bind: activity.rows.{i}.where
+                - text: ""
+                  bind: activity.rows.{i}.org
+                - text: ""
+                  bind: activity.rows.{i}.who
+                - text: ""
+                  bind: activity.rows.{i}.size
+            - separator
       - text: ""
         bind: activity.bar
 

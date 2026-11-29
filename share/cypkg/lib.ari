@@ -123,48 +123,6 @@ functions: |
                       #f))
                 #f)))))
 
-  ;; ── The search's page cache ──
-  ;;
-  ;; search.ari keeps the pages it has fetched in a fixed number of slots, so paging back, or a
-  ;; sort seen before, shows at once with no request (a search on cvcpkg.org takes seconds).
-  ;; These choose the slot. A slot is (dict "key" k "at" secs "use" n), every field present: the
-  ;; page's cache-key ("" for an empty slot), when it was fetched (seconds since the epoch), and
-  ;; when it was last shown (a count that only grows).
-
-  ;; The key a page is cached under: its search (search-key: the query and filters), its sort and
-  ;; its offset.
-  (defun cache-key (key sort off) (str-concat key "#" sort "#" off))
-
-  ;; Whether slot s holds a page fetched less than ttl seconds before now.
-  (defun cache-live (s now ttl)
-    (if (= (get-attr s "key") "") #f (< (- now (get-attr s "at")) ttl)))
-
-  ;; The slot of slots holding page k, fetched less than ttl seconds before now, or -1.
-  (defun cache-find (slots k now ttl)
-    (set at -1)
-    (set i 0)
-    (for s slots
-      (if (if (= at -1) (= (get-attr s "key") k) #f)
-          (if (cache-live s now ttl) (set at i)))
-      (set i (+ i 1)))
-    at)
-
-  ;; The slot page k goes in: the one holding it already, else the first empty or expired one,
-  ;; else the least recently shown.
-  (defun cache-slot (slots k now ttl)
-    (set held -1)
-    (set free -1)
-    (set lru -1)
-    (set least 0)
-    (set i 0)
-    (for s slots
-      (if (if (= held -1) (= (get-attr s "key") k) #f) (set held i))
-      (if (if (= free -1) (not (cache-live s now ttl)) #f) (set free i))
-      (if (if (= lru -1) #t (< (get-attr s "use") least))
-          (begin (set lru i) (set least (get-attr s "use"))))
-      (set i (+ i 1)))
-    (if (!= held -1) held (if (!= free -1) free lru)))
-
   ;; ── Package ──
 
   ;; The status line when opening package name gave no builds: rows is the reply's list (maybe
@@ -204,37 +162,20 @@ functions: |
           "published" published
           "date" (date-text published)))
 
+  ;; After a page of a package's builds is shown (paged_table's table-show, in the package
+  ;; module's state): its status line, and pkg.seq, which counts the pages shown, for a test to
+  ;; wait on. The builds table's header and pager call it from their on:.
+  (defun package-paged ()
+    (set off (int (state-get "pkg.offset")))
+    (set end (+ off (int (state-get "pkg.count"))))
+    (state-set "pkg.status" (str-concat "builds " (+ off 1) "-" end " of " (state-get "pkg.total")))
+    (state-set "pkg.seq" (+ (int (state-get "pkg.seq")) 1)))
+
   ;; build-row of a build as /v1/packages/{name} sends it (any field may be null).
   (defun package-row (p)
     (build-row (text (field p "version")) (text (field p "platform")) (text (field p "arch"))
                (text (field p "build_type")) (text (field p "link")) (field p "size_bytes")
                (text (field p "published_at"))))
-
-  ;; ── A table's sort, as a type: table keeps it: "" none, "key" ascending, "-key" descending ──
-
-  ;; The key a sort names ("size" for "-size"), and whether it runs descending.
-  (defun sort-field (s) (if (string.starts-with s "-") (string.substring s 1) s))
-  (defun sort-desc (s) (string.starts-with s "-"))
-
-  ;; rows (dicts) in the order sort s names: stable, and natural (collections.sort-by: numbers by
-  ;; value, "1.9" before "1.10", nil first ascending and last descending). "" keeps their order.
-  (defun sort-rows (rows s)
-    (if (= s "") rows (collections.sort-by rows (sort-field s) (sort-desc s))))
-
-  ;; The elements of xs from start up to end, as a new list.
-  (defun slice (xs start end)
-    (set out (list))
-    (set i start)
-    (while (< i end)
-      (set out (append out (nth xs i)))
-      (set i (+ i 1)))
-    out)
-
-  ;; The page of a list of total rows to show from offset off, page rows at a time: (list
-  ;; start end). An offset past the end goes back to the first page.
-  (defun page-bounds (off page total)
-    (let ((start (if (>= off total) 0 off)))
-      (list start (if (> (+ start page) total) total (+ start page)))))
 
   ;; ── Waiting ──
 
