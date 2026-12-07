@@ -26,7 +26,7 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$here/..
 ari=${ARI:-ari}
-ref=${CVCPKG_REF:-1c373c6fc15ddb1e09552d35d5893062a345928d}
+ref=${CVCPKG_REF:-d7c70288fa6a4d2bd82a00d14eb742a9569fba8c}
 mode=check
 case ${1:-} in
   --update) mode=update ;;

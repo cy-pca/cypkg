@@ -7,7 +7,7 @@
 
 meta:
   name: cypkg-lib
-  min_libcvc: 3.7.4
+  min_libcvc: 4.0.12
 
 functions: |
   ;; ── Replies. A reply is untrusted: a field may be missing or null. ──
@@ -59,14 +59,24 @@ functions: |
   ;; The query for one page of a search. facets is #t only for a new query or filters: it makes
   ;; the server count every match (seconds on cvcpkg.org, against a fraction of one without), and
   ;; it's the only way to get an honest package count; without it the count is page-local, so a
-  ;; page reuses the first page's.
-  (defun search-query (q platform arch link page offset facets)
-    (dict "q" q "platform" (filter-value platform) "arch" (filter-value arch)
-          "link" (filter-value link) "limit" page "offset" offset
-          "facets" (if facets "true" "false")))
+  ;; page reuses the first page's. sort is the results table's ("size", "-size"; cvcpkg's sort=,
+  ;; cy-pca/cvcpkg#652), which the server applies to every match before it pages them; "" sends
+  ;; none, for the server's own order (best match first).
+  (defun search-query (q platform arch link sort page offset facets)
+    (let ((d (dict "q" q "platform" (filter-value platform) "arch" (filter-value arch)
+                   "link" (filter-value link) "limit" page "offset" offset
+                   "facets" (if facets "true" "false"))))
+      (begin
+        (if (!= sort "") (set-attr d "sort" sort))
+        d)))
 
-  ;; What makes two searches the same search, paging aside.
+  ;; What makes two searches the same search, paging and sort aside: a change of it is a new
+  ;; search, which asks for facets. A sort or another page of the same search is not.
   (defun search-key (q platform arch link) (string.join (list q platform arch link) "|"))
+
+  ;; The sort a search reply d was sorted by: what the server echoes, or "" when it sends none (a
+  ;; registry from before sort= ignores the parameter and sends its own order).
+  (defun reply-sort (d) (text (field d "sort")))
 
   ;; A reply's body as text (a reply's body is bytes).
   (defun body-text (r)
@@ -92,11 +102,26 @@ functions: |
                     (if (= pc nil) ""
                         (str-concat ", " pc (if (= pc 1) " package" " packages"))))))
 
-  ;; The status line when a search reply r gave no rows.
-  (defun search-failure (r)
+  ;; The status line when a search reply r, asked with sort, gave no rows.
+  (defun search-failure (r sort)
     (if (= (get-attr r "status") 200)
         "search failed: the registry's reply was not a search result"
-        (str-concat "search failed: " (failure r))))
+        (if (sort-refused r)
+            (str-concat "search failed: the registry can't sort by " sort)
+            (str-concat "search failed: " (failure r)))))
+
+  ;; Whether reply r is a 422 refusing the sort (FastAPI's detail, loc ["query", "sort"]): a key
+  ;; the registry doesn't sort by.
+  (defun sort-refused (r)
+    (if (!= (get-attr r "status") 422) #f
+        (let ((d (reply-json r)))
+          (let ((ds (if (= d nil) nil (field d "detail"))))
+            (if (if (is-list ds) (> (length ds) 0) #f)
+                (let ((loc (field (nth ds 0) "loc")))
+                  (if (if (is-list loc) (= (length loc) 2) #f)
+                      (if (= (nth loc 0) "query") (= (nth loc 1) "sort") #f)
+                      #f))
+                #f)))))
 
   ;; ── Package ──
 
@@ -124,19 +149,44 @@ functions: |
   ;; A timestamp's date: its first 10 characters.
   (defun date-text (ts) (if (> (string.length ts) 10) (string.substring ts 0 10) ts))
 
-  ;; One row of the builds table, from a build's fields as text.
+  ;; A build type or link as cypkg shows it. cvcpkg records a noarch build's as "none" (a
+  ;; config/link-neutral bundle, cy-pca/cvcpkg's migration 036), and its platform already reads
+  ;; any/noarch, so "none" shows as nothing.
+  (defun variant-text (v) (if (= v "none") "" v))
+
+  ;; A build's build type and link, "release shared": either left out when it is "none", so a
+  ;; noarch build's is "".
+  (defun build-text (build-type link)
+    (let ((bt (variant-text build-type)) (ln (variant-text link)))
+      (if (= bt "") ln (if (= ln "") bt (str-concat bt " " ln)))))
+
+  ;; One row of a package's builds table, from a build's fields as text (size may be a number):
+  ;; what its cells show (version, platform, build, size_text, date), and what its columns sort
+  ;; by (version, platform and build as shown; size, the bytes, a number or nil when unknown;
+  ;; published, the timestamp).
   (defun build-row (version platform arch build-type link size published)
     (dict "version" version
-          "where" (str-concat platform "/" arch)
-          "kind" (str-concat build-type " " link)
-          "size" (size-text size)
+          "platform" (str-concat platform "/" arch)
+          "build" (build-text build-type link)
+          "size" (if (= (text size) "") nil (int size))
+          "size_text" (size-text size)
+          "published" published
           "date" (date-text published)))
 
-  ;; The page of a list of total rows to show from offset off, page rows at a time: (list
-  ;; start end). An offset past the end goes back to the first page.
-  (defun page-bounds (off page total)
-    (let ((start (if (>= off total) 0 off)))
-      (list start (if (> (+ start page) total) total (+ start page)))))
+  ;; After a page of a package's builds is shown (paged_table's table-show, in the package
+  ;; module's state): its status line, and pkg.seq, which counts the pages shown, for a test to
+  ;; wait on. The builds table's header and pager call it from their on:.
+  (defun package-paged ()
+    (set off (int (state-get "pkg.offset")))
+    (set end (+ off (int (state-get "pkg.count"))))
+    (state-set "pkg.status" (str-concat "builds " (+ off 1) "-" end " of " (state-get "pkg.total")))
+    (state-set "pkg.seq" (+ (int (state-get "pkg.seq")) 1)))
+
+  ;; build-row of a build as /v1/packages/{name} sends it (any field may be null).
+  (defun package-row (p)
+    (build-row (text (field p "version")) (text (field p "platform")) (text (field p "arch"))
+               (text (field p "build_type")) (text (field p "link")) (field p "size_bytes")
+               (text (field p "published_at"))))
 
   ;; ── Waiting ──
 
@@ -378,23 +428,22 @@ functions: |
 
   ;; An event (/v1/activity, or the feed's activity message) as a row, seen at `now`: when (how
   ;; long ago; at is the timestamp, for aging), what happened, to which package and version, for
-  ;; which platform (with its link, and "debug" for a debug build), in which org, by whom and
-  ;; why, and how big (a publish's size).
+  ;; which platform (with its link, none for a noarch build, and "debug" for a debug build), in
+  ;; which org, by whom and why, and how big (a publish's size). Whole: the window's table cuts
+  ;; each to its column, which the user can widen.
   (defun event-row (e now)
-    (let ((bt (text (field e "build_type"))) (ln (text (field e "link"))))
+    (let ((bt (text (field e "build_type"))) (ln (variant-text (text (field e "link")))))
       (dict "id" (field e "id") "at" (text (field e "created_at"))
             "when" (ago (field e "created_at") now)
             "kind" (text (field e "kind"))
-            "what" (cut (str-concat (text (field e "name")) " " (text (field e "version"))) 25)
-            "where" (cut (str-concat (where (field e "platform") (field e "arch"))
-                                     (if (= ln "") "" (str-concat " " ln))
-                                     (if (= bt "debug") " debug" ""))
-                         26)
-            "org" (cut (if (= (text (field e "org_slug")) "") "—" (text (field e "org_slug"))) 5)
-            "who" (cut (str-concat (text (field e "actor"))
-                                   (if (= (text (field e "detail")) "") ""
-                                       (str-concat " · " (text (field e "detail")))))
-                       14)
+            "what" (str-concat (text (field e "name")) " " (text (field e "version")))
+            "where" (str-concat (where (field e "platform") (field e "arch"))
+                                (if (= ln "") "" (str-concat " " ln))
+                                (if (= bt "debug") " debug" ""))
+            "org" (if (= (text (field e "org_slug")) "") "—" (text (field e "org_slug")))
+            "who" (str-concat (text (field e "actor"))
+                              (if (= (text (field e "detail")) "") ""
+                                  (str-concat " · " (text (field e "detail")))))
             "size" (if (= (text (field e "kind")) "publish") (size-text (field e "size_bytes")) ""))))
 
   ;; event-row of each of `rows`.
