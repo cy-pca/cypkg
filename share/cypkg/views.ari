@@ -99,8 +99,9 @@ units:
                   bind: search.res.packages.{i}.version
                 - text: ""
                   bind: '(string.join (list (state-get "search.res.packages.{i}.platform") (state-get "search.res.packages.{i}.arch")) "/")'
+                # A noarch build's link is "none" (lib.ari's variant-text): shown as nothing.
                 - text: ""
-                  bind: search.res.packages.{i}.link
+                  bind: '(let ((l (state-get "search.res.packages.{i}.link"))) (if (= l "none") "" l))'
                 - text: ""
                   bind: '(let ((b (state-get "search.res.packages.{i}.size_bytes"))) (if (= b "") "" (if (< (int b) 1024) (string.join (list b "B") " ") (string.join (list (str (int (/ (int b) 1024))) "KB") " "))))'
             - separator

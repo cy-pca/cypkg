@@ -1,7 +1,8 @@
 # search_rows: rows, long names and sizes
 #
-# Three rows: a name cut at its column (the table cuts it), a size under 1 KB, and wide glyphs. Prev
-# and Next both show.
+# Four rows: a name cut at its column (the table cuts it), a size under 1 KB, wide glyphs, and a
+# noarch build, whose link cvcpkg records as "none" and the table shows as nothing. Prev and Next
+# both show.
 # A view unit test: it includes the unit from share/cypkg/views.ari over state seeded here, with no
 # network. tests/unit.sh renders it with ari snapshot and compares tests/unit/expected/.
 
@@ -24,13 +25,14 @@ init: |
     (state-set "search.offset" 10)
     (state-set "search.page_size" 10)
     (state-set "search.total" 25)
-    (state-set "search.status" "builds 11-13 of 25, 3 packages")
+    (state-set "search.status" "builds 11-14 of 25, 4 packages")
     (state-set-tree "search.res" (dict "packages" (list
       (dict "name" "zlib" "version" "1.3.1+cvc.5" "platform" "linux" "arch" "x86_64" "link" "shared" "size_bytes" 164219)
       (dict "name" "a-package-name-much-longer-than-the-name-column" "version" "2.0.0" "platform" "macos" "arch" "arm64" "link" "static" "size_bytes" 1)
       (dict "name" "zoë-日本-🎉" "version" "1.0.0" "platform" "wasm" "arch" "wasm32" "link" "static" "size_bytes" 2048)
+      (dict "name" "bare" "version" "0.1.0+cvc.1" "platform" "any" "arch" "noarch" "link" "none" "size_bytes" 512)
     )))
-    (state-set "search.count" 3))
+    (state-set "search.count" 4))
 
 windows:
   - window: test
