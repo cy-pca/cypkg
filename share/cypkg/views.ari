@@ -26,11 +26,18 @@
 # grid, so a column's seam dragged on any row resizes it in every row, and the widths persist
 # under the table's id (tree.<id>.columns). A cell is cut at its column, so a widened column shows
 # more. A header with a sort: key sorts by it on a click: ascending, then descending.
+#
+# Each table fills its window (fill: true): a window made wider widens its columns, and in a
+# window with a height of its own (Builds, Activity; the main window once the user resizes or
+# maximizes it) its rows run down to the pager, which stays at the window's bottom. libcvc writes
+# how many rows fit to tree.<id>.fit, and each module's page follows it (lib.ari's follow-fit), so
+# the rows fill the window. In a window that fits its content (the main window as it opens), a
+# page is --page rows.
 
 
 meta:
   name: cypkg-views
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.14
 
 # The search's and the package's tables sit in paged_table, the shipped table component (its
 # pager, and the functions that sort, page and cache the rows).
@@ -77,6 +84,7 @@ units:
           table:
             - type: table
               id: results
+              fill: true
               bind: search.sort
               on: (begin (table-resort "search") (state-set "req.search" "1"))
               rows: (state-get "search.count")
@@ -147,6 +155,7 @@ units:
           table:
             - type: table
               id: package_builds
+              fill: true
               bind: pkg.sort
               on: (begin (table-resort "pkg") (package-paged))
               rows: (state-get "pkg.count")
@@ -254,6 +263,7 @@ units:
           table:
             - type: table
               id: jobs
+              fill: true
               rows: (state-get "builds.count")
               visible_when: (> (int (state-get "builds.count")) 0)
               columns:
@@ -333,6 +343,7 @@ units:
           table:
             - type: table
               id: events
+              fill: true
               rows: (state-get "activity.count")
               visible_when: (> (int (state-get "activity.count")) 0)
               columns:

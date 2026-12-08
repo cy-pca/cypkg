@@ -18,7 +18,7 @@
 
 meta:
   name: cypkg-package
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.14
 
 needs: [args, view, nav, auth]
 
@@ -70,6 +70,12 @@ on_tick: |
               (begin
                 (state-set "pkg.status" (package-failure r rows name))
                 (state-set "pkg.seq" (+ (int (state-get "pkg.seq")) 1))))))
+
+    ;; The builds table fills its window (views.ari): a page of the rows that fit it, shown again
+    ;; at once when that changes (the module holds every build), else --page rows.
+    (if (= (state-get "pkg.held") "1")
+        (if (table-fit "pkg" (state-get "tree.package_builds.fit") (int-or (state-get "args.page") 10))
+            (package-paged)))
 
     ;; A page asked for from outside the view (req.pkgpage "1", as the module tests do; the
     ;; view's header and pager show theirs in their on:): the page at pkg.offset, in pkg.sort.

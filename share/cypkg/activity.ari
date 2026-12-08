@@ -14,14 +14,15 @@
 
 meta:
   name: cypkg-activity
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.14
 
 needs: [args, shown, auth]
 
 import: [views.ari, lib.ari, net.ari, cvc://components/paged_table.ari]
 
 functions: |
-  (defun page () (int-or (state-get "args.page") 10))
+  ;; A page's rows: those that fit the events table (lib.ari's follow-fit), else --page.
+  (defun page () (int-or (state-get "activity.page_size") (int-or (state-get "args.page") 10)))
   (defun kind-filter () (text (state-get "activity.kind")))
   (defun name-filter () (string.trim (text (state-get "activity.name"))))
 
@@ -93,6 +94,10 @@ init: |
 
 on_tick: |
   (begin
+    ;; The events table fills the window (views.ari): a page of the rows that fit it, asked for
+    ;; again once the window's size has held.
+    (if (follow-fit "activity" (state-get "tree.events.fit") (int-or (state-get "args.page") 10))
+        (state-set "req.refresh" "1"))
     (if (closed (state-get "shown"))
         (begin
           (live-stop "activity")

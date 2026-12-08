@@ -10,7 +10,7 @@
 
 meta:
   name: cypkg-builds
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.14
 
 needs: [args, shown, auth]
 
@@ -67,6 +67,11 @@ on_tick: |
           (if (> (length msgs) 0)
               (state-set "builds.seq" (+ (int (state-get "builds.seq")) 1)))))
 
+    ;; The jobs table fills the window (views.ari): a page of the rows that fit it, asked for
+    ;; again once the window's size has held, else --page rows.
+    (if (follow-fit "builds" (state-get "tree.jobs.fit") (int-or (state-get "args.page") 10))
+        (state-set "req.refresh" "1"))
+
     ;; A new status filter starts again from the newest job.
     (if (!= (state-get "builds.filter") (state-get "builds.sent"))
         (begin
@@ -76,7 +81,7 @@ on_tick: |
     (if (= (state-get "req.refresh") "1")
         (begin
           (state-set "req.refresh" "0")
-          (set page (int-or (state-get "args.page") 10))
+          (set page (int (state-get "builds.page_size")))
           (set off (int (state-get "builds.offset")))
           (set q (dict "limit" page "offset" off))
           (if (!= (state-get "builds.filter") "all") (set-attr q "status" (state-get "builds.filter")))
