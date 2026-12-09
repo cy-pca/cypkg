@@ -21,7 +21,7 @@ recipe:
 #
 # Published to cvcpkg.org under the cy-pca organisation by .github/workflows/publish.yml, started
 # by hand on main: bump upstream_version (or cvc_revision for a packaging-only change), merge, run
-# it. ari 4.0.14 is the first release with what cypkg needs (json-parse, transfix/libcvc#883;
+# it. ari 4.0.15 is the first release with what cypkg needs (json-parse, transfix/libcvc#883;
 # functions:, #900; module on_tick, #904; type: table and collections.sort-by, #1614; the
 # paged_table component, #1631; a table's fill: and table-fit, #1784); an older one stops at
 # main.ari's min_libcvc.
@@ -36,7 +36,7 @@ depends:
   build: []
   runtime:
     - name: ari
-      version: ">=4.0.14"
+      version: ">=4.0.15"
   host_tools: []
 
 build:

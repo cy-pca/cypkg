@@ -10,10 +10,10 @@ the browser, where https://cy-pca.github.io/cypkg/ offers them graphically
 (`arigl`) or in a terminal (FTXUI or tvision on xterm.js).
 
 > **Status: M0 in progress.** Search and package pages work in both terminal
-> backends, in `arigl` and in the browser. They need `ari` 4.0.14 or newer (the first
+> backends, in `arigl` and in the browser. They need `ari` 4.0.15 or newer (the first
 > release with Ariadne's `type: table`, transfix/libcvc#1614, its `paged_table`
 > component, #1631, and tables that fill their window, #1784), and in the browser the
-> `arigl-web` package, 4.0.14 or newer. No
+> `arigl-web` package, 4.0.15 or newer. No
 > registry serves `/apps/cypkg/` yet. See
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -45,7 +45,7 @@ The same documents run in `arigl` (Dear ImGui) too, which the browser build
 offers; CI checks there only that the app starts and searches (M6 in the
 roadmap).
 
-**In the browser**, the single-threaded `arigl-web` package (4.0.14 or newer)
+**In the browser**, the single-threaded `arigl-web` package (4.0.15 or newer)
 ships three clients in `share/arigl-web/`, and the site offers all three
 from a landing page:
 
@@ -148,7 +148,7 @@ root:
 cvcpkg build cypkg --local --platform any --prefix ./prefix
 ```
 
-It needs `ari` 4.0.14 or later. `.github/workflows/publish.yml`, started by hand on
+It needs `ari` 4.0.15 or later. `.github/workflows/publish.yml`, started by hand on
 main, packs it and publishes it to cvcpkg.org under the cy-pca organisation.
 
 ## One component
@@ -311,7 +311,7 @@ window keeps drawing through an install of many minutes.
 
 ## Running from a checkout
 
-`CYPKG_ARI` names the `ari` to run: the cvcpkg package, 4.0.14 or newer
+`CYPKG_ARI` names the `ari` to run: the cvcpkg package, 4.0.15 or newer
 (`cvcpkg install ari --prefix P`, then `CYPKG_ARI=P/bin/ari`).
 
 ```bash
@@ -403,7 +403,7 @@ How the pieces fit:
   (`cvcpkg install ari`), as a person would, and checks it has what cypkg
   uses (json-parse, `ari test`, functions:, the ws-* verbs, sha256-hex,
   `collections.sort-by` with `type: table`, the `paged_table` component, a
-  table's `fill:` with `table-fit`): 4.0.14 is the first release with them all.
+  table's `fill:` with `table-fit`): 4.0.15 is the first release with them all.
 - It installs the `arix` package too (`ARIX`), for the Prefixes window's check and integration
   tests.
 - The browser job installs the single-threaded `arigl-web` package the same
