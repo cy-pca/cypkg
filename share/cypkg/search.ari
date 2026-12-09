@@ -19,10 +19,14 @@
 # prefetched) is kept under its search, sort and offset (page-key) in paged_table's page cache
 # (cvc://components/paged_table.ari): 16 pages under search.cache, an LRU, each page good for 300
 # seconds. So paging back, or a sort seen before, shows at once.
+#
+# The page's size. The results table fills its window (views.ari), and a page is the rows that fit
+# it (lib.ari's follow-fit), or --page in a window that fits its content: a window resized asks
+# for its page again, at the same first row. A page's key in the cache has its size in it.
 
 meta:
   name: cypkg-search
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 needs: [args, view, nav, auth]
 
@@ -32,13 +36,14 @@ functions: |
   ;; The page cache (paged_table's table-cache-*, cvc://components/paged_table.ari): 16 pages
   ;; under search.cache, each good for 5 minutes. A page is (dict "body" text "pc" text): its
   ;; reply's text, and its search's package count ("" when unknown).
-  (defun page-key (key sort off) (table-cache-key (list key sort off)))
+  (defun page-key (key sort off page) (table-cache-key (list key sort off page)))
 
   ;; The page the view asks for now (its query, filters, sort and offset), as a cache key.
   (defun asked-page ()
     (page-key (search-key (state-get "search.q") (state-get "search.platform")
                            (state-get "search.arch") (state-get "search.link"))
-               (text (state-get "search.sort")) (int (state-get "search.offset"))))
+               (text (state-get "search.sort")) (int (state-get "search.offset"))
+               (int (state-get "search.page_size"))))
 
   ;; Wait for f, the prefetch of page k, in 50 ms slices: its reply, or nil. A search asked for
   ;; meanwhile doesn't queue behind it. One for page k (Next) waits on, with the progress bar,
@@ -87,7 +92,10 @@ init: |
 on_tick: |
   (begin
     (set url (str-concat (state-get "args.server") "/v1/search"))
-    (set page (int-or (state-get "args.page") 10))
+    ;; A page of the rows that fit the table, once its window's size has held.
+    (if (follow-fit "search" (state-get "tree.results.fit") (int-or (state-get "args.page") 10))
+        (state-set "req.search" "1"))
+    (set page (int (state-get "search.page_size")))
 
     ;; A search: one page of rows. A new query or filter asks the server for facets (the honest
     ;; package count); a sort or another page doesn't, and reuses that count. A page in the cache
@@ -105,7 +113,7 @@ on_tick: |
           (set sort (text (state-get "search.sort")))
           (set key (search-key q pf ar ln))
           (set off (int (state-get "search.offset")))
-          (set ck (page-key key sort off))
+          (set ck (page-key key sort off page))
           (set fresh (!= key (state-get "search.key")))
           (set hit (table-cache-get "search.cache" ck))
           (set r (if (= hit nil)
@@ -153,7 +161,7 @@ on_tick: |
           ;; Prefetch the next page into the cache in the background, so Next is instant. A
           ;; failure is left for the click to find.
           ;; Not with --progress off (the browser build), where an async request can hang.
-          (set nk (page-key key next-sort (+ off page)))
+          (set nk (page-key key next-sort (+ off page) page))
           (if (if (is-list rows)
                   (if (< (+ off page) (int (state-get "search.total")))
                       (if (!= (text (state-get "args.progress")) "off") (not (table-cache-has "search.cache" nk)) #f) #f) #f)

@@ -7,11 +7,12 @@ name: test
 # The test job runs the ari package from cvcpkg.org, as a person installs it: cypkg targets a
 # stock, packaged ari. It needs json-parse (transfix/libcvc#883), `ari test` and functions: (#896,
 # #900), the ws-* verbs (#923), sha256-hex/random-token (#911), type: table with
-# collections.sort-by (#1614), and the shipped paged_table component (#1631); ari 4.0.12 is the
-# first release with them all, and "Check the ari" stops an older one.
+# collections.sort-by (#1614), the shipped paged_table component (#1631), and a table's fill: with
+# paged_table's table-fit (#1784); ari 4.0.15 is the first release with them all, and "Check the
+# ari" stops an older one.
 #
 # The browser job serves the single-threaded arigl-web package's three clients (arigl, and ari's
-# FTXUI and tvision pages; 4.0.12 or newer, for paged_table) behind cypkg's landing page, as a
+# FTXUI and tvision pages; 4.0.15 or newer, for a table's fill:) behind cypkg's landing page, as a
 # site installs them: cvcpkg.org's pages, not ones built here.
 
 on:
@@ -73,6 +74,11 @@ jobs:
           printf 'meta: {name: t, min_libcvc: 3.7.4}\nimport: cvc://components/paged_table.ari\ntests: {t: (assert (= (table-sort-key "-size") "size"))}\n' >"$RUNNER_TEMP/t.ari"
           "$ari" test "$RUNNER_TEMP/t.ari" >/dev/null \
             || { echo "::error::this ari has no paged_table component (transfix/libcvc#1631, ari 4.0.12)"; exit 1; }
+          # The tables fill their window (fill: true), and their pages follow the rows that fit
+          # (paged_table's table-fit).
+          printf 'meta: {name: t, min_libcvc: 3.7.4}\nimport: cvc://components/paged_table.ari\ntests: {t: (begin (table-init "x" 10) (assert (table-fit "x" 4 10)))}\n' >"$RUNNER_TEMP/fit.ari"
+          "$ari" test "$RUNNER_TEMP/fit.ari" >/dev/null \
+            || { echo "::error::this ari has no table fill: or table-fit (transfix/libcvc#1784, ari 4.0.15)"; exit 1; }
 
       # arix, the scripting host (ari with an embedded Python), for the Prefixes window: layer 1
       # checks prefixes.ari and mainx.ari with it, and the integration layer's last step installs

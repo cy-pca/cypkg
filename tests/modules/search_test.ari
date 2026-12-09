@@ -13,7 +13,7 @@
 
 meta:
   name: cypkg-search-test
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 requires: [net]
 
@@ -59,10 +59,12 @@ functions: |
               (if (= (field r "q") q) (if (= (field r "offset") (str off)) (set hit r))))))
     hit)
 
-  ;; The cache slot holding the page of q (no filters), sort srt, offset off, or -1.
+  ;; The cache slot holding the page of q (no filters), sort srt, offset off, or -1. A page's key
+  ;; has its size in it (search.ari's page-key): the page size the search has now.
   (defun slot-of (q srt off)
     (table-cache-holder (table-cache-meta "includes.s.search.cache")
-                        (table-cache-key (list (search-key q "all" "all" "all") srt off))))
+                        (table-cache-key (list (search-key q "all" "all" "all") srt off
+                                               (int (state-get "includes.s.search.page_size"))))))
 
   ;; Whether row i's size is at least (desc #t) or at most (#f) row i+1's, for every row shown.
   (defun sizes-in-order (desc)

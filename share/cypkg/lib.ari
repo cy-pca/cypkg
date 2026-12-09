@@ -7,7 +7,7 @@
 
 meta:
   name: cypkg-lib
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 functions: |
   ;; ── Replies. A reply is untrusted: a field may be missing or null. ──
@@ -172,6 +172,29 @@ functions: |
           "size_text" (size-text size)
           "published" published
           "date" (date-text published)))
+
+  ;; ── Filling the window ──
+
+  ;; A table in views.ari fills its window (fill: true), and libcvc writes how many rows fit it to
+  ;; tree.<id>.fit (0 in a window that fits its content). Its page follows: fit rows, else
+  ;; default. While the window is being resized the count changes every frame, so a new count
+  ;; takes once it has held for 0.3 s (it waits in table.fit_seen and table.fit_at). Sets
+  ;; table.page_size, as paged_table's table-fit does, and returns whether it changed, for its
+  ;; module to ask the registry for the page again. (The package's builds, which cypkg holds,
+  ;; re-page at once with table-fit itself.)
+  (defun follow-fit (table fit default)
+    (set n (int-or fit 0))
+    (if (!= n (int-or (state-get (str-concat table ".fit_seen")) -1))
+        (begin
+          (state-set (str-concat table ".fit_seen") n)
+          (state-set (str-concat table ".fit_at") (time-now))
+          #f)
+        (if (>= (- (time-now) (float (state-get (str-concat table ".fit_at")))) 0.3)
+            (let ((want (if (> n 0) n default)))
+              (if (= (int-or (state-get (str-concat table ".page_size")) 0) want)
+                  #f
+                  (begin (state-set (str-concat table ".page_size") want) #t)))
+            #f)))
 
   ;; After a page of a package's builds is shown (paged_table's table-show, in the package
   ;; module's state): its status line, and pkg.seq, which counts the pages shown, for a test to

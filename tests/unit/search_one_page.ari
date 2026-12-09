@@ -6,7 +6,7 @@
 
 meta:
   name: unit-search_one_page
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 import: ../../share/cypkg/views.ari
 

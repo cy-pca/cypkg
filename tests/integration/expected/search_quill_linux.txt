@@ -4,10 +4,10 @@
 │Search: [quill]                      Platform: < linux >   Arch: < all >      Link: < all >       │
 │builds 1-3 of 3, 1 package                                                                        │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
-│         name                          version            platform           link     size        │
-│[ Open ] quill                         1.4.2+cvc.3        linux/arm64        shared   1 KB        │
-│[ Open ] quill                         1.4.2+cvc.3        linux/x86_64       static   1 KB        │
-│[ Open ] quill                         1.4.2+cvc.3        linux/x86_64       shared   1 KB        │
+│         name                          version            platform            link     size       │
+│[ Open ] quill                         1.4.2+cvc.3        linux/arm64         shared   1 KB       │
+│[ Open ] quill                         1.4.2+cvc.3        linux/x86_64        static   1 KB       │
+│[ Open ] quill                         1.4.2+cvc.3        linux/x86_64        shared   1 KB       │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

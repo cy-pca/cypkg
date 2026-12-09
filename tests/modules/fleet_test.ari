@@ -11,7 +11,7 @@
 
 meta:
   name: cypkg-fleet-test
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 requires: [net]
 

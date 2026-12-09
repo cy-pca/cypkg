@@ -3,7 +3,7 @@
 
 meta:
   name: cypkg-lib-test
-  min_libcvc: 4.0.12
+  min_libcvc: 4.0.15
 
 # The table functions the modules use come from the shipped component (cvc://components/
 # paged_table.ari, whose own tests are libcvc's); these check them on cypkg's rows and keys.
@@ -220,6 +220,22 @@ tests:
       (set p (package-row (json-parse "{\"version\": \"0.1.0+cvc.1\", \"platform\": \"any\", \"arch\": \"noarch\", \"build_type\": \"none\", \"link\": \"none\", \"size_bytes\": 512, \"published_at\": null}")))
       (assert (= (get-attr p "platform") "any/noarch"))
       (assert (= (get-attr p "build") "")))
+
+  follow-fit takes a table's new count of rows once it has held: |
+    (begin
+      (table-init "fitted" 10)
+      (assert (not (follow-fit "fitted" nil 10)) "no count yet: the page asked for")
+      (assert (= (int (state-get "fitted.page_size")) 10))
+      (assert (not (follow-fit "fitted" "14" 10)) "a new count waits while the window is resized")
+      (assert (= (int (state-get "fitted.page_size")) 10))
+      (state-set "fitted.fit_at" (- (time-now) 1))
+      (assert (follow-fit "fitted" "14" 10) "held: a page of the rows that fit")
+      (assert (= (int (state-get "fitted.page_size")) 14))
+      (assert (not (follow-fit "fitted" "14" 10)) "the same count: no change")
+      (assert (not (follow-fit "fitted" "0" 10)) "a window that fits its content, waiting too")
+      (state-set "fitted.fit_at" (- (time-now) 1))
+      (assert (follow-fit "fitted" "0" 10))
+      (assert (= (int (state-get "fitted.page_size")) 10) "--page again"))
 
   a package's builds sort by a column, either way, naturally and stably: |
     (begin
