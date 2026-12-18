@@ -126,11 +126,11 @@ jobs:
   ari-coverage:
     needs: test
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
-    uses: transfix/libcvc/.github/workflows/ari-coverage.yml@ci/acv9-ari-coverage-workflow
+    uses: transfix/libcvc/.github/workflows/ari-coverage.yml@master
     with:
       code-base: ci/ari_coverage/code_base.txt
       title: cypkg document coverage
-      libcvc-ref: ci/acv9-ari-coverage-workflow
+      libcvc-ref: master
 
   browser:
     name: browser build in headless Chrome
