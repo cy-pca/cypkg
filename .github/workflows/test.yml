@@ -121,8 +121,8 @@ jobs:
           retention-days: 7
 
   # The documents' coverage over tests/run.sh (libcvc's reusable workflow, transfix/libcvc ACV-9):
-  # the report, its pages (artifact ari-coverage-html), the job summary and Codecov flag
-  # ariadne-dsl. Report-only (no `min:`) for now.
+  # the per-file text report (ari-coverage.txt, in the log), the lcov and genhtml's pages (artifact
+  # ari-coverage-html) and the job summary. Report-only (no `min:`) for now.
   ari-coverage:
     needs: test
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
@@ -131,7 +131,6 @@ jobs:
       code-base: ci/ari_coverage/code_base.txt
       title: cypkg document coverage
       libcvc-ref: ci/acv9-ari-coverage-workflow
-    secrets: inherit
 
   browser:
     name: browser build in headless Chrome
