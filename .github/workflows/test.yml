@@ -98,13 +98,39 @@ jobs:
           tmux -V
 
       # Layer 3d installs cvcpkg-server into CVCPKG_VENV, and fails here rather than skipping when
-      # it can't.
+      # it can't. CVC_ARI_COVERAGE: every ari and arix the layers start writes its document
+      # coverage there (libcvc 4.0.19+), which the ari-coverage job reports.
       - name: tests/run.sh
         env:
           TERM: xterm-256color
           CVCPKG_VENV: ${{ runner.temp }}/cvcpkg-venv
           CVCPKG_REQUIRED: "1"
-        run: tests/run.sh
+          CVC_ARI_COVERAGE: ${{ runner.temp }}/aricov
+        run: |
+          mkdir -p "$CVC_ARI_COVERAGE"
+          tests/run.sh
+
+      # The shards hold document paths and counts only.
+      - name: Upload the Ariadne coverage shards
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ari-coverage-shards
+          path: ${{ runner.temp }}/aricov
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The documents' coverage over tests/run.sh (libcvc's reusable workflow, transfix/libcvc ACV-9):
+  # the per-file text report (ari-coverage.txt, in the log), the lcov and genhtml's pages (artifact
+  # ari-coverage-html) and the job summary. Report-only (no `min:`) for now.
+  ari-coverage:
+    needs: test
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    uses: transfix/libcvc/.github/workflows/ari-coverage.yml@master
+    with:
+      code-base: ci/ari_coverage/code_base.txt
+      title: cypkg document coverage
+      libcvc-ref: master
 
   browser:
     name: browser build in headless Chrome
